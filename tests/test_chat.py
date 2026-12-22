@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -160,3 +161,24 @@ def test_conversations_are_listed_newest_first(client):
     chat(client, "Second")
     rows = client.get("/api/conversations").json()
     assert [(row["id"], row["title"]) for row in rows] == [(2, "Second"), (1, "x" * 60)]
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_a_short_provider_pause_is_waited_out_once(client, provider, monkeypatch, recovers):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        if recovers:
+            provider.reply = answer
+
+    answer = provider.reply
+    provider.reply = httpx.Response(429, headers={"retry-after": "2"})
+    monkeypatch.setattr("backend.llm.asyncio", SimpleNamespace(sleep=sleep))
+    events = chat(client)
+    assert waits == [2]
+    assert len(provider.requests) == 2
+    if recovers:
+        assert "".join(e.get("delta", "") for e in events) == "Hello"
+    else:
+        assert "in 2 seconds" in events[-1]["error"]

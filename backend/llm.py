@@ -1,5 +1,7 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import httpx
 
@@ -11,6 +13,7 @@ SYSTEM_PROMPT = (
 )
 HISTORY_CHARS = 6000
 TIMEOUT = httpx.Timeout(60, connect=10)
+MAX_WAIT = 5  # seconds
 
 
 class ProviderError(Exception):
@@ -41,6 +44,19 @@ def check_status(response: httpx.Response) -> None:
         hint = f"Try again in {wait} seconds." if wait.isdigit() else "Try again later."
         raise ProviderError(f"The model provider's usage limit is reached. {hint}")
     raise ProviderError(f"The model provider returned an error ({response.status_code}).")
+
+
+@asynccontextmanager
+async def ask(client: httpx.AsyncClient, url: str, **request) -> AsyncIterator[httpx.Response]:
+    """Sends the request. If the provider asks for a short pause, waits and tries once more."""
+    async with client.stream("POST", url, **request) as response:
+        wait = response.headers.get("retry-after", "")
+        if response.status_code != 429 or not wait.isdigit() or int(wait) > MAX_WAIT:
+            yield response
+            return
+    await asyncio.sleep(int(wait))
+    async with client.stream("POST", url, **request) as response:
+        yield response
 
 
 async def lines(response: httpx.Response) -> AsyncIterator[str]:
@@ -74,8 +90,8 @@ async def stream_reply(
     try:
         async with (
             httpx.AsyncClient(transport=transport, timeout=TIMEOUT) as client,
-            client.stream(
-                "POST", f"{settings.url}/chat/completions", json=body, headers=headers
+            ask(
+                client, f"{settings.url}/chat/completions", json=body, headers=headers
             ) as response,
         ):
             check_status(response)
