@@ -54,6 +54,14 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
     localStorage.setItem('useFiles', on ? 'yes' : 'no')
   }
 
+  // On the window, because opening the menu takes the focus off the page.
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false)
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [menuOpen])
+
   /** Shows a chat, or an empty page for null. Leaving a reply midway stops it. */
   async function open(id: number | null) {
     active.current?.abort()
@@ -168,7 +176,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   const waiting = busy && messages[messages.length - 1]?.content === ''
 
   return (
-    <div className="stall" onKeyDown={(event) => event.key === 'Escape' && setMenuOpen(false)}>
+    <div className="stall">
       <nav className={menuOpen ? 'chats open' : 'chats'} aria-label="Chats">
         <p className="name" lang="bn">
           আড্ডা
