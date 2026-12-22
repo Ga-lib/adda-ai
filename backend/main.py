@@ -1,16 +1,25 @@
 import json
 from collections.abc import AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
-from backend import config, db
+from backend import auth, config, db
 from backend.llm import ProviderError, stream_reply
 
-app = FastAPI(title="Adda")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    auth.check_setup()
+    yield
+
+
+app = FastAPI(title="Adda", lifespan=lifespan)
+api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_login)])
 llm_transport = None  # tests put a fake provider here
 
 
@@ -30,7 +39,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/chat")
+@api.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
     settings = config.load()
     conversation_id = request.conversation_id
@@ -71,14 +80,22 @@ async def reply_events(
     yield event(result)
 
 
-@app.get("/api/conversations")
+@api.get("/conversations")
 def conversations() -> list[dict]:
     return db.list_conversations(config.load().db)
 
 
-@app.get("/api/conversations/{conversation_id}")
+@api.get("/conversations/{conversation_id}")
 def conversation(conversation_id: int) -> list[dict]:
     path = config.load().db
     if not db.conversation_exists(path, conversation_id):
         raise HTTPException(404, "Conversation not found")
     return db.list_messages(path, conversation_id)
+
+
+app.include_router(auth.router)
+app.include_router(api)
+
+WEB = config.ROOT / "web" / "dist"
+if WEB.is_dir():  # built by `npm run build` in web/
+    app.mount("/", StaticFiles(directory=WEB, html=True))

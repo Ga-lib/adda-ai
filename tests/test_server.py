@@ -65,6 +65,7 @@ def running_server(env):
                     time.sleep(0.1)
             else:
                 pytest.fail("the server did not start")
+            client.post("/api/login", json={"code": "test-code"}).raise_for_status()
             yield client
     finally:
         process.terminate()
@@ -77,6 +78,7 @@ def test_reply_streams_live_and_history_survives_a_restart(provider, tmp_path):
         **os.environ,
         "ADDA_LLM_URL": url,
         "ADDA_LLM_KEY": "",
+        "ADDA_ACCESS_CODE": "test-code",
         "ADDA_DB": str(tmp_path / "adda.db"),
     }
     with running_server(env) as client:
@@ -102,6 +104,7 @@ def test_partial_reply_is_kept_when_the_client_leaves(provider, tmp_path):
         **os.environ,
         "ADDA_LLM_URL": url,
         "ADDA_LLM_KEY": "",
+        "ADDA_ACCESS_CODE": "test-code",
         "ADDA_DB": str(tmp_path / "adda.db"),
     }
     with running_server(env) as client:

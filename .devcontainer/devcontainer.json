@@ -1,0 +1,28 @@
+{
+  "name": "Adda",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    }
+  },
+  "secrets": {
+    "ADDA_LLM_KEY": {
+      "description": "API key from your model provider (Groq by default)."
+    },
+    "ADDA_ACCESS_CODE": {
+      "description": "The code you type to open Adda, at least 8 characters. Leave empty to get a new one at each start."
+    }
+  },
+  "postCreateCommand": "pipx install uv && uv sync --locked --no-dev && cd web && npm ci && npm run build",
+  "postAttachCommand": "uv run --no-dev uvicorn backend.main:app",
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "Adda",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}

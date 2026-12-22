@@ -6,3 +6,6 @@ node_modules/
 data/
 certs/
 *.gguf
+web/dist/
+web/shots/
+web/test-results/

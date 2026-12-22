@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import main
+from backend import auth, main
 
 KEY = "test-key-not-real"
 
@@ -48,7 +48,9 @@ def provider(monkeypatch, tmp_path):
 
 @pytest.fixture
 def client(provider):
-    return TestClient(main.app)
+    client = TestClient(main.app)
+    client.cookies.set(auth.COOKIE, auth.session_token())
+    return client
 
 
 def chat(client, message="Hi", conversation_id=None) -> list[dict]:
