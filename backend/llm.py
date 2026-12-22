@@ -80,7 +80,7 @@ async def stream_reply(
         "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *recent(messages)],
         "stream": True,
         "max_tokens": 1024,
-        "temperature": 0.7,
+        "temperature": 0.2,
     }
     if settings.reasoning_effort:
         body["reasoning_effort"] = settings.reasoning_effort
