@@ -228,6 +228,78 @@ h1 {
 .chats [aria-current] {
   font-weight: 600;
 }
+/* Files */
+.files {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--wood-light);
+}
+.files h2 {
+  margin: 0;
+  padding: 0 0.75rem;
+  font: 600 1.0625rem/1.65 'Hind Siliguri', sans-serif;
+}
+.chats .files ul {
+  max-height: 9rem;
+}
+.files li {
+  display: flex;
+  align-items: center;
+}
+.files li span {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 0.75rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chats .files li button {
+  width: auto;
+  text-decoration: underline;
+}
+.files .add {
+  border: 2px solid var(--wood-light);
+}
+.files .add:hover {
+  background: var(--wood-light);
+}
+.files p {
+  padding: 0.4rem 0.75rem 0;
+  font-size: 0.95rem;
+}
+.sources {
+  list-style: none;
+  font-size: 0.95rem;
+}
+.assistant .sources {
+  padding: 0;
+}
+.sources summary {
+  padding: 0.4rem 0;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--brick);
+}
+.sources blockquote {
+  margin: 0 0 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background: var(--saucer);
+}
+.use-files {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  justify-self: start;
+}
+.use-files input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--brick);
+}
 .menu,
 .shade {
   display: none;

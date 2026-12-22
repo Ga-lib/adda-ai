@@ -1,7 +1,8 @@
 # Adda
 
 A personal AI assistant for chat in Bangla and English, on your computer and phone.
-It keeps your chat history in its own database. The model runs behind an OpenAI-style
+It can answer from your own PDF and text files and show the page each answer came from.
+It keeps your chat history and files' text in its own database. The model runs behind an OpenAI-style
 API, so the provider can be changed in the settings.
 
 ## Privacy
@@ -9,6 +10,8 @@ API, so the provider can be changed in the settings.
 - History is stored where Adda runs.
 - Each question, with recent messages from the same chat, is sent to the model
   provider you choose.
+- With **Answer from my files** on, up to five matching passages from your files are sent
+  with the question. Removing a file deletes its text and its citations.
 - Everything except the login page needs your access code. Even so, keep the port private.
 
 ## Run in GitHub Codespaces
@@ -40,6 +43,11 @@ uv run --env-file .env uvicorn backend.main:app
 ```
 
 Open http://127.0.0.1:8000.
+
+## Your files
+
+Adda reads PDF, .txt and .md files up to 20 MB and finds passages by keyword. Scanned PDFs
+have no text, so they cannot be read yet.
 
 ## Test
 

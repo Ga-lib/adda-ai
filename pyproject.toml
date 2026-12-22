@@ -5,6 +5,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi",
     "httpx",
+    "pypdfium2>=5.16.0",
+    "python-multipart>=0.0.37",
     "uvicorn",
 ]
 

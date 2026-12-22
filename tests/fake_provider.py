@@ -33,7 +33,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.end_headers()
-        if "slow" in question:
+        if question.startswith("Passages from my files"):
+            words, pause = ["It ", "costs ", "12 ", "taka ", "a page ", "[1]."], 0.02
+        elif "slow" in question:
             words, pause = ["word "] * 200, 0.1
         else:
             text = BANGLA if any("\u0980" <= c <= "\u09ff" for c in question) else ENGLISH

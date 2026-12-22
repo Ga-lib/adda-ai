@@ -3,12 +3,14 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
+from starlette.datastructures import UploadFile
 
-from backend import auth, config, db
+from backend import auth, config, db, files
 from backend.llm import ProviderError, stream_reply
 
 
@@ -28,6 +30,7 @@ class ChatRequest(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)
     ]
     conversation_id: int | None = None
+    use_files: bool = False
 
 
 def event(data: dict) -> str:
@@ -49,18 +52,30 @@ def chat(request: ChatRequest) -> StreamingResponse:
         raise HTTPException(404, "Conversation not found")
     db.add_message(settings.db, conversation_id, "user", request.message)
     return StreamingResponse(
-        reply_events(conversation_id, settings),
+        reply_events(conversation_id, settings, request.use_files),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
 
 
 async def reply_events(
-    conversation_id: int, settings: config.Settings
+    conversation_id: int, settings: config.Settings, use_files: bool
 ) -> AsyncIterator[str]:
     yield event({"conversation_id": conversation_id})
     messages = db.list_messages(settings.db, conversation_id)
+    passages: list[dict] = []
+    if use_files:
+        question = messages[-1]["content"]
+        passages = files.search(settings.db, messages)
+        if not passages:
+            answer = files.not_found(question)
+            db.add_message(settings.db, conversation_id, "assistant", answer)
+            yield event({"delta": answer})
+            yield event({"done": True})
+            return
+        messages[-1]["content"] = files.prompt(question, passages)
     pieces: list[str] = []
+    sources: list[dict] = []
     result: dict = {"done": True}
     try:
         async with aclosing(
@@ -76,7 +91,11 @@ async def reply_events(
     finally:
         # Also runs when the client leaves midway, so a partial reply is kept.
         if pieces:
-            db.add_message(settings.db, conversation_id, "assistant", "".join(pieces))
+            answer = "".join(pieces)
+            sources = files.cited(answer, passages)
+            db.add_message(settings.db, conversation_id, "assistant", answer, sources)
+    if sources:
+        yield event({"sources": sources})
     yield event(result)
 
 
@@ -91,6 +110,38 @@ def conversation(conversation_id: int) -> list[dict]:
     if not db.conversation_exists(path, conversation_id):
         raise HTTPException(404, "Conversation not found")
     return db.list_messages(path, conversation_id)
+
+
+
+@api.get("/documents")
+def documents() -> list[dict]:
+    return files.list_all(config.load().db)
+
+
+# The body is read here, not by FastAPI, so nothing is read before the login check.
+@api.post("/documents", status_code=201)
+async def add_document(request: Request) -> dict:
+    too_large = HTTPException(413, "This file is larger than 20 MB.")
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > files.MAX_BYTES + 10_000:
+        raise too_large
+    async with request.form(max_files=1) as form:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile):
+            raise HTTPException(422, "Choose a file first.")
+        name, data = upload.filename or "", await upload.read()
+    if len(data) > files.MAX_BYTES:
+        raise too_large
+    try:
+        return await run_in_threadpool(files.add, config.load().db, name, data)
+    except files.FileProblem as problem:
+        raise HTTPException(422, str(problem)) from None
+
+
+@api.delete("/documents/{document_id}", status_code=204)
+def remove_document(document_id: int) -> None:
+    if not files.remove(config.load().db, document_id):
+        raise HTTPException(404, "File not found")
 
 
 app.include_router(auth.router)

@@ -4,12 +4,15 @@ import remarkGfm from 'remark-gfm'
 import {
   type Conversation,
   listConversations,
+  listFiles,
   loadMessages,
   logout,
   type Message,
   NeedsLogin,
   sendMessage,
+  type UserFile,
 } from './api'
+import { Files, Sources } from './Files'
 import { TeaGlass } from './Stall'
 
 const UNREACHABLE = 'Adda can’t be reached. Check your connection and try again.'
@@ -29,6 +32,9 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [files, setFiles] = useState<UserFile[]>([])
+  const [useFiles, setUseFiles] = useState(() => localStorage.getItem('useFiles') === 'yes')
+  const fromFiles = useFiles && files.length > 0
   const active = useRef<AbortController | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
@@ -40,6 +46,13 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   }
 
   const refreshList = () => listConversations().then(setConversations).catch(fail)
+
+  const refreshFiles = () => listFiles().then(setFiles).catch(fail)
+
+  function chooseFiles(on: boolean) {
+    setUseFiles(on)
+    localStorage.setItem('useFiles', on ? 'yes' : 'no')
+  }
 
   /** Shows a chat, or an empty page for null. Leaving a reply midway stops it. */
   async function open(id: number | null) {
@@ -66,6 +79,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
 
   useEffect(() => {
     refreshList()
+    refreshFiles()
     open(idFromAddress())
     const onAddressChange = () => open(idFromAddress())
     addEventListener('popstate', onAddressChange)
@@ -96,7 +110,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
       { role: 'assistant', content: '' },
     ])
     try {
-      await sendMessage(text, currentId, controller.signal, (event) => {
+      await sendMessage(text, currentId, fromFiles, controller.signal, (event) => {
         if (!isCurrent()) return
         if (event.conversation_id) {
           accepted = true
@@ -108,6 +122,12 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             const last = old[old.length - 1]
             return [...old.slice(0, -1), { ...last, content: last.content + event.delta }]
           })
+        }
+        if (event.sources) {
+          setMessages((old) => [
+            ...old.slice(0, -1),
+            { ...old[old.length - 1], sources: event.sources },
+          ])
         }
         if (event.error) setProblem(event.error)
       })
@@ -168,6 +188,14 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             </li>
           ))}
         </ul>
+        <Files
+          files={files}
+          onFail={fail}
+          onChange={(added) => {
+            refreshFiles()
+            if (added) chooseFiles(true)
+          }}
+        />
         <button className="leave" onClick={leave}>
           Log out
         </button>
@@ -218,6 +246,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
                       <li key={index} className={message.role}>
                         <span className="unseen">{message.role === 'user' ? 'You' : 'Adda'}: </span>
                         {message.role === 'user' ? message.content : <Reply text={message.content} />}
+                      {message.sources && <Sources sources={message.sources} />}
                       </li>
                     ),
                 )}
@@ -246,6 +275,16 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             send(draft)
           }}
         >
+          {files.length > 0 && (
+            <label className="use-files">
+              <input
+                type="checkbox"
+                checked={useFiles}
+                onChange={(event) => chooseFiles(event.target.checked)}
+              />
+              Answer from my files
+            </label>
+          )}
           <textarea
             ref={input}
             rows={1}
@@ -265,7 +304,11 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
               Send
             </button>
           )}
-          <p>Messages go to your model provider. Your history stays on your server.</p>
+          <p>
+            {fromFiles
+              ? 'Messages and matching parts of your files go to your model provider.'
+              : 'Messages go to your model provider. Your history stays on your server.'}
+          </p>
         </form>
       </main>
     </div>

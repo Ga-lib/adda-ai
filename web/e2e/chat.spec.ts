@@ -127,3 +127,46 @@ test('chats can be opened from the list and with the back button', async ({ page
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'কী নিয়ে আড্ডা হবে?' })).toBeVisible()
 })
+
+test('answers from a file cite the page, and removing the file removes it', async ({
+  page,
+  isMobile,
+}) => {
+  await openChat(page)
+  const showList = async () => {
+    if (isMobile) await page.getByRole('button', { name: 'Chats', exact: true }).click()
+  }
+  await showList()
+  await page.getByTestId('file').setInputFiles({
+    name: 'photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('x'),
+  })
+  await expect(page.getByRole('alert')).toContainText('PDF and text files')
+  await page.getByTestId('file').setInputFiles('../tests/files/library-handbook.pdf')
+  await expect(page.getByText('library-handbook.pdf')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  if (isMobile) await page.waitForTimeout(300)
+  await shot(page, 'files')
+  await checkPage(page)
+  if (isMobile) await page.keyboard.press('Escape')
+
+  await expect(page.getByLabel('Answer from my files')).toBeChecked()
+  await send(page, 'How much is a colour print?')
+  const source = page.getByText('[1] library-handbook.pdf, page 8')
+  await expect(source).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await page.reload()
+  await source.click()
+  await expect(page.getByText('12 taka in colour')).toBeVisible()
+  await shot(page, 'sources')
+  await checkPage(page)
+
+  page.on('dialog', (dialog) => dialog.accept())
+  await showList()
+  await page.getByRole('button', { name: 'Remove library-handbook.pdf' }).click()
+  await expect(page.getByLabel('Answer from my files')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.assistant')).toContainText('12 taka')
+  await expect(source).toHaveCount(0)
+})

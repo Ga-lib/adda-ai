@@ -1,8 +1,11 @@
-export type Message = { role: 'user' | 'assistant'; content: string }
+export type Source = { number: number; name: string; page: number | null; text: string }
+export type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] }
+export type UserFile = { id: number; name: string; pages: number | null }
 export type Conversation = { id: number; title: string }
 export type ChatEvent = {
   conversation_id?: number
   delta?: string
+  sources?: Source[]
   done?: true
   error?: string
 }
@@ -43,15 +46,31 @@ export const listConversations = async (): Promise<Conversation[]> =>
 export const loadMessages = async (id: number): Promise<Message[]> =>
   (await request(`/api/conversations/${id}`)).json()
 
+export const listFiles = async (): Promise<UserFile[]> => (await request('/api/documents')).json()
+
+export const removeFile = (id: number) => request(`/api/documents/${id}`, { method: 'DELETE' })
+
+/** Returns what is wrong with the file, or null when it was added. */
+export async function addFile(file: File): Promise<string | null> {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await fetch('/api/documents', { method: 'POST', body })
+  if (response.status === 401) throw new NeedsLogin()
+  if (response.ok) return null
+  if (response.status === 413 || response.status === 422) return (await response.json()).detail
+  return 'Adda could not add this file. Try again.'
+}
+
 export async function sendMessage(
   message: string,
   conversationId: number | null,
+  useFiles: boolean,
   signal: AbortSignal,
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
   const response = await request(
     '/api/chat',
-    post({ message, conversation_id: conversationId }, signal),
+    post({ message, conversation_id: conversationId, use_files: useFiles }, signal),
   )
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''

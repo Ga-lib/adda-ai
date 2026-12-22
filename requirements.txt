@@ -18,7 +18,9 @@ pluggy==1.7.0
 pydantic==2.14.4
 pydantic-core==2.50.5
 pygments==2.21.1
+pypdfium2==5.16.0
 pytest==9.2.0
+python-multipart==0.0.37
 starlette==1.11.2
 typing-extensions==4.16.0
 typing-inspection==0.4.5
