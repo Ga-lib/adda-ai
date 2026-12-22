@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.datastructures import UploadFile
 
-from backend import auth, config, db, files
+from backend import auth, config, db, files, speech
 from backend.llm import ProviderError, stream_reply
 
 
@@ -112,7 +112,6 @@ def conversation(conversation_id: int) -> list[dict]:
     return db.list_messages(path, conversation_id)
 
 
-
 @api.get("/documents")
 def documents() -> list[dict]:
     return files.list_all(config.load().db)
@@ -142,6 +141,26 @@ async def add_document(request: Request) -> dict:
 def remove_document(document_id: int) -> None:
     if not files.remove(config.load().db, document_id):
         raise HTTPException(404, "File not found")
+
+
+
+@api.post("/speech")
+async def write_down(request: Request) -> dict[str, str]:
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind not in speech.KINDS:
+        raise HTTPException(415, "Adda cannot use this kind of recording.")
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > speech.MAX_BYTES:
+        raise HTTPException(413, "This recording is too long.")
+    try:
+        text = await speech.write_down(
+            await request.body(), kind, config.load(), llm_transport
+        )
+    except ProviderError as problem:
+        raise HTTPException(502, str(problem)) from None
+    if not text:
+        raise HTTPException(422, "Adda did not hear any words. Try again.")
+    return {"text": text}
 
 
 app.include_router(auth.router)

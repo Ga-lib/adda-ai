@@ -9,7 +9,12 @@ export default defineConfig({
   workers: 1,
   forbidOnly: true,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:8001', trace: 'retain-on-failure' },
+  use: {
+    baseURL: 'http://127.0.0.1:8001',
+    trace: 'retain-on-failure',
+    channel: 'chromium', // the full browser: the small headless one has no microphone
+    launchOptions: { args: ['--use-fake-device-for-media-stream'] }, // a microphone that beeps
+  },
   projects: [
     { name: 'pc', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },

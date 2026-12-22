@@ -12,6 +12,9 @@ API, so the provider can be changed in the settings.
   provider you choose.
 - With **Answer from my files** on, up to five matching passages from your files are sent
   with the question. Removing a file deletes its text and its citations.
+- When you talk, the recording is sent to the model provider to be written down. Adda does
+  not keep it. Some browser voices work online, so the browser's maker may receive the text
+  they read.
 - Everything except the login page needs your access code. Even so, keep the port private.
 
 ## Run in GitHub Codespaces
@@ -48,6 +51,28 @@ Open http://127.0.0.1:8000.
 
 Adda reads PDF, .txt and .md files up to 20 MB and finds passages by keyword. Scanned PDFs
 have no text, so they cannot be read yet.
+
+## Voice
+
+Press the microphone to talk and press it again to finish. Your words appear in the message
+box, so you can correct them before sending. **Listen** reads a reply, and **Read aloud** reads
+each new one.
+
+**Bangla speech is experimental.** Measured on 22 December 2026 with 20 clips from
+[FLEURS](https://huggingface.co/datasets/google/fleurs) (recorded sentences, 10 per language),
+using `whisper-large-v3` on Groq:
+
+| Language | Words wrong | Letters wrong | Typical time to text |
+|---|---|---|---|
+| English | 5% | 3% | 0.3 s |
+| Bangla | 71% | 33% | 1.0 s |
+
+Bangla is often spelled by sound, and long sentences can be cut off. Keep them short, and check
+the words before you send.
+
+Replies use the voices of your device or browser. If there is no Bangla voice, Adda says so: on
+a phone, add one in the text-to-speech settings. The microphone needs an https address, or
+localhost.
 
 ## Test
 

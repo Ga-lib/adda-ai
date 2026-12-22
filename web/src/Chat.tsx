@@ -13,7 +13,9 @@ import {
   type UserFile,
 } from './api'
 import { Files, Sources } from './Files'
+import { allowSpeaking, canSpeak, quiet, read } from './speech'
 import { TeaGlass } from './Stall'
+import { Talk } from './Talk'
 
 const UNREACHABLE = 'Adda can’t be reached. Check your connection and try again.'
 const STARTERS = [
@@ -35,6 +37,9 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [files, setFiles] = useState<UserFile[]>([])
   const [useFiles, setUseFiles] = useState(() => localStorage.getItem('useFiles') === 'yes')
   const fromFiles = useFiles && files.length > 0
+  const [readAloud, setReadAloud] = useState(() => localStorage.getItem('readAloud') === 'yes')
+  const [checkWords, setCheckWords] = useState(false)
+  const [reading, setReading] = useState<number | null>(null)
   const active = useRef<AbortController | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
@@ -54,6 +59,23 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
     localStorage.setItem('useFiles', on ? 'yes' : 'no')
   }
 
+  function stopReading() {
+    quiet()
+    setReading(null)
+  }
+
+  function startReading(text: string, index: number) {
+    const wrong = read(text, () => setReading(null))
+    setReading(wrong ? null : index)
+    setProblem(wrong ?? '')
+  }
+
+  function chooseReading(on: boolean) {
+    setReadAloud(on)
+    localStorage.setItem('readAloud', on ? 'yes' : 'no')
+    if (!on) stopReading()
+  }
+
   // On the window, because opening the menu takes the focus off the page.
   useEffect(() => {
     if (!menuOpen) return
@@ -67,6 +89,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
     active.current?.abort()
     const controller = new AbortController()
     active.current = controller
+    stopReading()
     setBusy(false)
     setMenuOpen(false)
     setProblem('')
@@ -94,6 +117,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
     return () => {
       removeEventListener('popstate', onAddressChange)
       active.current?.abort()
+      quiet()
     }
   }, [])
 
@@ -108,6 +132,10 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
     active.current = controller
     const isCurrent = () => active.current === controller
     let accepted = false
+    let answer = ''
+    stopReading()
+    setCheckWords(false)
+    if (readAloud) allowSpeaking()
     atBottom.current = true
     setDraft('')
     setProblem('')
@@ -126,6 +154,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
           history.replaceState(null, '', `#${event.conversation_id}`)
         }
         if (event.delta) {
+          answer += event.delta
           setMessages((old) => {
             const last = old[old.length - 1]
             return [...old.slice(0, -1), { ...last, content: last.content + event.delta }]
@@ -138,6 +167,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
           ])
         }
         if (event.error) setProblem(event.error)
+        if (event.done && readAloud) startReading(answer, messages.length + 1)
       })
     } catch (error) {
       if (!isCurrent() || controller.signal.aborted) return
@@ -254,7 +284,21 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
                       <li key={index} className={message.role}>
                         <span className="unseen">{message.role === 'user' ? 'You' : 'Adda'}: </span>
                         {message.role === 'user' ? message.content : <Reply text={message.content} />}
-                      {message.sources && <Sources sources={message.sources} />}
+                        {message.sources && <Sources sources={message.sources} />}
+                        {canSpeak &&
+                          message.role === 'assistant' &&
+                          !(busy && index === messages.length - 1) && (
+                            <button
+                              className="listen"
+                              onClick={() =>
+                                reading === index
+                                  ? stopReading()
+                                  : startReading(message.content, index)
+                              }
+                            >
+                              {reading === index ? 'Stop reading' : 'Listen'}
+                            </button>
+                          )}
                       </li>
                     ),
                 )}
@@ -283,25 +327,51 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             send(draft)
           }}
         >
-          {files.length > 0 && (
-            <label className="use-files">
-              <input
-                type="checkbox"
-                checked={useFiles}
-                onChange={(event) => chooseFiles(event.target.checked)}
-              />
-              Answer from my files
-            </label>
-          )}
+          <div className="options">
+            {files.length > 0 && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={useFiles}
+                  onChange={(event) => chooseFiles(event.target.checked)}
+                />
+                Answer from my files
+              </label>
+            )}
+            {canSpeak && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={readAloud}
+                  onChange={(event) => chooseReading(event.target.checked)}
+                />
+                Read aloud
+              </label>
+            )}
+          </div>
           <textarea
             ref={input}
             rows={1}
             maxLength={6000}
             aria-label="Your message"
-            placeholder="Write in Bangla or English"
+            placeholder="Write or talk"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
+          />
+          <Talk
+            disabled={busy}
+            onStart={() => {
+              stopReading()
+              setProblem('')
+            }}
+            onText={(text) => {
+              setCheckWords(/[\u0980-\u09ff]/.test(text))
+              setDraft((old) => (old.trim() ? `${old.trim()} ${text}` : text).slice(0, 6000))
+              if (matchMedia('(pointer: fine)').matches) input.current?.focus()
+            }}
+            onProblem={setProblem}
+            onFail={fail}
           />
           {busy ? (
             <button type="button" className="primary" onClick={() => active.current?.abort()}>
@@ -312,10 +382,15 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
               Send
             </button>
           )}
+          {checkWords && (
+            <p className="check-words" role="status">
+              Bangla speech is experimental. Check the words before you send.
+            </p>
+          )}
           <p>
             {fromFiles
-              ? 'Messages and matching parts of your files go to your model provider.'
-              : 'Messages go to your model provider. Your history stays on your server.'}
+              ? 'Messages, recordings and matching parts of your files go to your model provider.'
+              : 'Messages and recordings go to your model provider. Your history stays on your server.'}
           </p>
         </form>
       </main>

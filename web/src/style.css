@@ -287,19 +287,6 @@ h1 {
   border-radius: 14px;
   background: var(--saucer);
 }
-.use-files {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-  justify-self: start;
-}
-.use-files input {
-  width: 1.25rem;
-  height: 1.25rem;
-  accent-color: var(--brick);
-}
 .menu,
 .shade {
   display: none;
@@ -390,6 +377,16 @@ h1 {
   font-size: 0.9em;
   background: var(--saucer);
 }
+/* .assistant is repeated to win over the gap rule above */
+.assistant.assistant .listen {
+  display: block;
+  min-height: 44px;
+  margin-top: 0.2rem;
+  padding: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--brick);
+}
 .assistant pre {
   margin-bottom: 0;
   padding: 1rem;
@@ -429,7 +426,7 @@ td {
 /* Composer */
 .composer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: end;
   gap: 0.6rem;
   max-width: 46.5rem; /* the column plus this padding */
@@ -445,9 +442,70 @@ td {
   resize: none;
   background: var(--saucer);
 }
+.composer .check-words {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--brick);
+}
 ::placeholder {
   color: var(--ink-soft);
   opacity: 1;
+}
+.options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+}
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+.options input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--brick);
+}
+.talk-button {
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  border: 2px solid var(--brick);
+  border-radius: 50%;
+  color: var(--brick);
+}
+.talk-button.on {
+  color: var(--on-brick);
+  background: var(--brick);
+}
+.talk-button svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hearing {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+.hearing .tea-glass {
+  width: 22px;
+}
+.hearing button {
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0 0.75rem;
+  font-weight: 600;
+  color: var(--brick);
 }
 .composer p {
   grid-column: 1 / -1;

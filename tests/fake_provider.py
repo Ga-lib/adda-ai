@@ -24,7 +24,15 @@ Run `timer 25` or read [a recipe](https://example.com/khichuri).
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        data = self.rfile.read(int(self.headers["content-length"]))
+        if self.path.endswith("/audio/transcriptions"):
+            time.sleep(0.5)
+            self.send_response(200 if len(data) > 2000 else 400)
+            self.end_headers()
+            heard = {"text": "বৃষ্টির দিনে কী রান্না করা যায়?", "language": "Bengali"}
+            self.wfile.write(json.dumps(heard).encode())
+            return
+        body = json.loads(data)
         question = body["messages"][-1]["content"]
         if "limit" in question:
             self.send_response(429)

@@ -61,6 +61,19 @@ export async function addFile(file: File): Promise<string | null> {
   return 'Adda could not add this file. Try again.'
 }
 
+/** Turns a recording into text, or says what is wrong. */
+export async function writeDown(audio: Blob): Promise<{ text?: string; problem?: string }> {
+  const response = await fetch('/api/speech', {
+    method: 'POST',
+    headers: { 'Content-Type': audio.type },
+    body: audio,
+  })
+  if (response.status === 401) throw new NeedsLogin()
+  const answer = await response.json().catch(() => ({}))
+  if (response.ok) return { text: answer.text }
+  return { problem: answer.detail ?? 'Adda could not write that down. Try again.' }
+}
+
 export async function sendMessage(
   message: string,
   conversationId: number | null,

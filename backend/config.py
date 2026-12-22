@@ -12,6 +12,7 @@ class Settings:
     key: str = field(repr=False)
     reasoning_effort: str
     db: Path
+    speech_model: str = "whisper-large-v3"
 
 
 def load() -> Settings:
@@ -22,4 +23,5 @@ def load() -> Settings:
         key=env("ADDA_LLM_KEY", "").strip(),
         reasoning_effort=env("ADDA_REASONING_EFFORT", "none"),
         db=Path(env("ADDA_DB") or ROOT / "data" / "adda.db"),
+        speech_model=env("ADDA_SPEECH_MODEL") or "whisper-large-v3",
     )

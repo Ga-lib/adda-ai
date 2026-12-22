@@ -1,7 +1,7 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 import httpx
 
@@ -34,6 +34,10 @@ def recent(messages: list[dict]) -> list[dict]:
     return kept
 
 
+def sign_in(settings: Settings) -> dict[str, str]:
+    return {"Authorization": f"Bearer {settings.key}"} if settings.key else {}
+
+
 def check_status(response: httpx.Response) -> None:
     if response.status_code == 200:
         return
@@ -44,6 +48,20 @@ def check_status(response: httpx.Response) -> None:
         hint = f"Try again in {wait} seconds." if wait.isdigit() else "Try again later."
         raise ProviderError(f"The model provider's usage limit is reached. {hint}")
     raise ProviderError(f"The model provider returned an error ({response.status_code}).")
+
+
+@contextmanager
+def readable_problems() -> Iterator[None]:
+    try:
+        yield
+    except httpx.TimeoutException:
+        raise ProviderError("The model provider took too long to answer.") from None
+    except httpx.ConnectError:
+        raise ProviderError("Cannot connect to the model provider.") from None
+    except httpx.HTTPError:
+        raise ProviderError("The connection to the model provider broke.") from None
+    except (ValueError, AttributeError, TypeError):
+        raise ProviderError("The model provider sent an unreadable reply.") from None
 
 
 @asynccontextmanager
@@ -84,14 +102,13 @@ async def stream_reply(
     }
     if settings.reasoning_effort:
         body["reasoning_effort"] = settings.reasoning_effort
-    headers = {"Authorization": f"Bearer {settings.key}"} if settings.key else {}
 
     finished = False
-    try:
+    with readable_problems():
         async with (
             httpx.AsyncClient(transport=transport, timeout=TIMEOUT) as client,
             ask(
-                client, f"{settings.url}/chat/completions", json=body, headers=headers
+                client, f"{settings.url}/chat/completions", json=body, headers=sign_in(settings)
             ) as response,
         ):
             check_status(response)
@@ -110,13 +127,5 @@ async def stream_reply(
                 if text := (choice.get("delta") or {}).get("content"):
                     yield text
                 finished = finished or bool(choice.get("finish_reason"))
-    except httpx.TimeoutException:
-        raise ProviderError("The model provider took too long to answer.") from None
-    except httpx.ConnectError:
-        raise ProviderError("Cannot connect to the model provider.") from None
-    except httpx.HTTPError:
-        raise ProviderError("The connection to the model provider broke.") from None
-    except (ValueError, AttributeError, TypeError):
-        raise ProviderError("The model provider sent an unreadable reply.") from None
     if not finished:
         raise ProviderError("The reply was cut off.")
