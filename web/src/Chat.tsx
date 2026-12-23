@@ -1,18 +1,22 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   type Conversation,
   listConversations,
   listFiles,
+  listMemories,
   loadMessages,
   logout,
+  type Memory as Fact,
   type Message,
   NeedsLogin,
   sendMessage,
   type UserFile,
 } from './api'
+import { Code } from './Code'
 import { Files, Sources } from './Files'
+import { Memory } from './Memory'
 import { allowSpeaking, canSpeak, quiet, read } from './speech'
 import { TeaGlass } from './Stall'
 import { Talk } from './Talk'
@@ -35,6 +39,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [files, setFiles] = useState<UserFile[]>([])
+  const [facts, setFacts] = useState<Fact[]>([])
   const [useFiles, setUseFiles] = useState(() => localStorage.getItem('useFiles') === 'yes')
   const fromFiles = useFiles && files.length > 0
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem('readAloud') === 'yes')
@@ -53,6 +58,8 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   const refreshList = () => listConversations().then(setConversations).catch(fail)
 
   const refreshFiles = () => listFiles().then(setFiles).catch(fail)
+
+  const refreshFacts = () => listMemories().then(setFacts).catch(fail)
 
   function chooseFiles(on: boolean) {
     setUseFiles(on)
@@ -111,6 +118,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   useEffect(() => {
     refreshList()
     refreshFiles()
+    refreshFacts()
     open(idFromAddress())
     const onAddressChange = () => open(idFromAddress())
     addEventListener('popstate', onAddressChange)
@@ -159,6 +167,13 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             const last = old[old.length - 1]
             return [...old.slice(0, -1), { ...last, content: last.content + event.delta }]
           })
+        }
+        if (event.remembered) {
+          setMessages((old) => [
+            ...old.slice(0, -1),
+            { ...old[old.length - 1], remembered: event.remembered },
+          ])
+          refreshFacts()
         }
         if (event.sources) {
           setMessages((old) => [
@@ -234,6 +249,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             if (added) chooseFiles(true)
           }}
         />
+        <Memory facts={facts} onChange={refreshFacts} onFail={fail} />
         <button className="leave" onClick={leave}>
           Log out
         </button>
@@ -285,6 +301,9 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
                         <span className="unseen">{message.role === 'user' ? 'You' : 'Adda'}: </span>
                         {message.role === 'user' ? message.content : <Reply text={message.content} />}
                         {message.sources && <Sources sources={message.sources} />}
+                        {message.remembered && (
+                          <p className="remembered">Remembered: {message.remembered}</p>
+                        )}
                         {canSpeak &&
                           message.role === 'assistant' &&
                           !(busy && index === messages.length - 1) && (
@@ -388,7 +407,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             </p>
           )}
           <p>
-            {fromFiles
+            {files.length > 0
               ? 'Messages, recordings and matching parts of your files go to your model provider.'
               : 'Messages and recordings go to your model provider. Your history stays on your server.'}
           </p>
@@ -398,24 +417,28 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
   )
 }
 
+// Kept outside Reply: new functions on each render would throw away a program's output.
+const ELEMENTS: Components = {
+  pre: ({ children }) => <Code>{children}</Code>,
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  ),
+  table: ({ children }) => (
+    <div className="table" tabIndex={0} role="region" aria-label="Table">
+      <table>{children}</table>
+    </div>
+  ),
+}
+
 function Reply({ text }: { text: string }) {
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
       // No images: loading one would tell another site about this chat.
       disallowedElements={['img']}
-      components={{
-        a: ({ href, children }) => (
-          <a href={href} target="_blank" rel="noreferrer">
-            {children}
-          </a>
-        ),
-        table: ({ children }) => (
-          <div className="table" tabIndex={0} role="region" aria-label="Table">
-            <table>{children}</table>
-          </div>
-        ),
-      }}
+      components={ELEMENTS}
     >
       {text}
     </Markdown>

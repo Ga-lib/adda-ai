@@ -5,13 +5,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.datastructures import UploadFile
 
 from backend import auth, config, db, files, speech
-from backend.llm import ProviderError, stream_reply
+from backend.llm import ProviderError, ToolsRefused, stream_reply
+from backend.tools import Toolbox
 
 
 @asynccontextmanager
@@ -23,6 +24,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Adda", lifespan=lifespan)
 api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_login)])
 llm_transport = None  # tests put a fake provider here
+
+
+MAX_STEPS = 2  # each step is one more request to the provider
 
 
 class ChatRequest(BaseModel):
@@ -63,7 +67,10 @@ async def reply_events(
 ) -> AsyncIterator[str]:
     yield event({"conversation_id": conversation_id})
     messages = db.list_messages(settings.db, conversation_id)
-    passages: list[dict] = []
+    memories = [memory["text"] for memory in db.list_memories(settings.db)]
+    box = Toolbox(settings.db, messages)
+    passages = box.passages
+    tools_work = not use_files  # with the files switch on, the passages are already there
     if use_files:
         question = messages[-1]["content"]
         passages = files.search(settings.db, messages)
@@ -75,15 +82,49 @@ async def reply_events(
             return
         messages[-1]["content"] = files.prompt(question, passages)
     pieces: list[str] = []
+    steps: list[dict] = []
+    taken = 0
     sources: list[dict] = []
     result: dict = {"done": True}
     try:
-        async with aclosing(
-            stream_reply(messages, settings, llm_transport)
-        ) as reply:
-            async for piece in reply:
-                pieces.append(piece)
-                yield event({"delta": piece})
+        while True:
+            calls: list[dict] = []
+            start = len(pieces)
+            try:
+                async with aclosing(
+                    stream_reply(
+                        messages,
+                        settings,
+                        llm_transport,
+                        memories=memories,
+                        tools=box.offered() if tools_work else [],
+                        steps=steps,
+                        last=taken == MAX_STEPS,
+                    )
+                ) as reply:
+                    async for piece in reply:
+                        if isinstance(piece, list):
+                            calls = piece
+                            continue
+                        if pieces and len(pieces) == start:
+                            piece = f"\n\n{piece}"  # text from before a tool call
+                        pieces.append(piece)
+                        yield event({"delta": piece})
+            except ToolsRefused:
+                if len(pieces) > start:
+                    raise
+                tools_work = False
+                continue
+            if not calls or taken == MAX_STEPS:
+                break
+            taken += 1
+            steps.append({"role": "assistant", "content": None, "tool_calls": calls})
+            for call in calls:
+                known = len(box.remembered)
+                answer = box.run(call["function"]["name"], call["function"]["arguments"])
+                steps.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
+                for fact in box.remembered[known:]:
+                    yield event({"remembered": fact})
         if not pieces:
             result = {"error": "The model sent an empty reply."}
     except ProviderError as error:
@@ -144,6 +185,17 @@ def remove_document(document_id: int) -> None:
 
 
 
+@api.get("/memories")
+def memories() -> list[dict]:
+    return db.list_memories(config.load().db)
+
+
+@api.delete("/memories/{memory_id}", status_code=204)
+def remove_memory(memory_id: int) -> None:
+    if not db.remove_memory(config.load().db, memory_id):
+        raise HTTPException(404, "Memory not found")
+
+
 @api.post("/speech")
 async def write_down(request: Request) -> dict[str, str]:
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -166,6 +218,19 @@ async def write_down(request: Request) -> dict[str, str]:
 app.include_router(auth.router)
 app.include_router(api)
 
+# Python programs run in this worker, in the browser. The browser lets it load Adda's own
+# files and nothing else, so a program cannot send anything out.
+WORKER_RULES = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+
+
+class WebApp(StaticFiles):
+    async def get_response(self, path: str, scope: dict) -> Response:
+        response = await super().get_response(path, scope)
+        if path == "python-worker.js":
+            response.headers["Content-Security-Policy"] = WORKER_RULES
+        return response
+
+
 WEB = config.ROOT / "web" / "dist"
 if WEB.is_dir():  # built by `npm run build` in web/
-    app.mount("/", StaticFiles(directory=WEB, html=True))
+    app.mount("/", WebApp(directory=WEB, html=True))

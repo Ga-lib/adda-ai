@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS sources (
 );
 CREATE INDEX IF NOT EXISTS sources_by_message ON sources(message_id, number);
 CREATE INDEX IF NOT EXISTS sources_by_document ON sources(document_id);
+CREATE TABLE IF NOT EXISTS memories (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -122,3 +127,34 @@ def list_conversations(path: Path) -> list[dict]:
             " FROM conversations ORDER BY id DESC"
         )
         return [dict(row) for row in rows]
+
+
+MAX_MEMORIES = 50
+MAX_MEMORY_CHARS = 200
+
+
+def add_memory(path: Path, text: str) -> str | None:
+    """Returns what is wrong, or None when the fact is saved."""
+    if len(text) > MAX_MEMORY_CHARS:
+        return f"the fact is longer than {MAX_MEMORY_CHARS} characters."
+    with connect(path) as connection:
+        if connection.execute("SELECT 1 FROM memories WHERE text = ?", (text,)).fetchone():
+            return None
+        count = connection.execute("SELECT count(*) FROM memories").fetchone()[0]
+        if count >= MAX_MEMORIES:
+            return "memory is full. The user can remove facts in the Memory list."
+        connection.execute(
+            "INSERT INTO memories (text, created_at) VALUES (?, ?)", (text, now())
+        )
+    return None
+
+
+def list_memories(path: Path) -> list[dict]:
+    with connect(path) as connection:
+        rows = connection.execute("SELECT id, text FROM memories ORDER BY id")
+        return [dict(row) for row in rows]
+
+
+def remove_memory(path: Path, memory_id: int) -> bool:
+    with connect(path) as connection:
+        return connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,)).rowcount > 0

@@ -20,6 +20,17 @@ class ProviderError(Exception):
     """A problem with the model provider. The text is safe to show to the user."""
 
 
+class ToolsRefused(ProviderError):
+    """The model or server could not handle tools. The same question works without them."""
+
+
+def system_prompt(memories: list[str]) -> str:
+    if not memories:
+        return SYSTEM_PROMPT
+    facts = "\n".join(f"- {fact}" for fact in memories)
+    return f"{SYSTEM_PROMPT}\n\nFacts the user asked you to remember:\n{facts}"
+
+
 def recent(messages: list[dict]) -> list[dict]:
     """The newest messages that fit the limit, starting with a user message."""
     kept, total = [], 0
@@ -92,18 +103,33 @@ async def stream_reply(
     messages: list[dict],
     settings: Settings,
     transport: httpx.AsyncBaseTransport | None = None,
-) -> AsyncIterator[str]:
+    *,
+    memories: list[str] = (),
+    tools: list[dict] = (),
+    steps: list[dict] = (),
+    last: bool = False,
+) -> AsyncIterator[str | list[dict]]:
+    """Yields the text as it arrives, then the tool calls, if there are any.
+
+    `steps` holds this reply's earlier tool calls and their results. With `last`, the
+    model has to answer now.
+    """
+    system = {"role": "system", "content": system_prompt(memories)}
     body = {
         "model": settings.model,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *recent(messages)],
+        "messages": [system, *recent(messages), *steps],
         "stream": True,
         "max_tokens": 1024,
         "temperature": 0.2,
     }
+    if tools:
+        body["tools"] = list(tools)
+        body["tool_choice"] = "none" if last else "auto"
     if settings.reasoning_effort:
         body["reasoning_effort"] = settings.reasoning_effort
 
     finished = False
+    calls: dict[int, dict] = {}
     with readable_problems():
         async with (
             httpx.AsyncClient(transport=transport, timeout=TIMEOUT) as client,
@@ -111,21 +137,44 @@ async def stream_reply(
                 client, f"{settings.url}/chat/completions", json=body, headers=sign_in(settings)
             ) as response,
         ):
+            if tools and response.status_code == 400:
+                raise ToolsRefused("The model could not use its tools.")
             check_status(response)
             async for line in lines(response):
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
-                    return
+                    finished = True
+                    break
                 chunk = json.loads(data)
-                if chunk.get("error"):
+                if error := chunk.get("error"):
+                    if tools and "tool" in str(error):
+                        raise ToolsRefused("The model could not use its tools.")
                     raise ProviderError("The model provider reported an error.")
                 if not chunk.get("choices"):
                     continue
                 choice = chunk["choices"][0]
-                if text := (choice.get("delta") or {}).get("content"):
+                delta = choice.get("delta") or {}
+                if text := delta.get("content"):
                     yield text
+                for part in delta.get("tool_calls") or []:
+                    add_part(calls, part)
                 finished = finished or bool(choice.get("finish_reason"))
     if not finished:
         raise ProviderError("The reply was cut off.")
+    if calls:
+        yield [calls[index] for index in sorted(calls)]
+
+
+def add_part(calls: dict[int, dict], part: dict) -> None:
+    """Tool calls can arrive in pieces, like text."""
+    index = part.get("index", 0)
+    call = calls.setdefault(
+        index,
+        {"id": f"call_{index}", "type": "function", "function": {"name": "", "arguments": ""}},
+    )
+    call["id"] = part.get("id") or call["id"]
+    function = part.get("function") or {}
+    call["function"]["name"] += function.get("name") or ""
+    call["function"]["arguments"] += function.get("arguments") or ""

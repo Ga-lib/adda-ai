@@ -1,10 +1,12 @@
 export type Source = { number: number; name: string; page: number | null; text: string }
-export type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] }
+export type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[]; remembered?: string }
+export type Memory = { id: number; text: string }
 export type UserFile = { id: number; name: string; pages: number | null }
 export type Conversation = { id: number; title: string }
 export type ChatEvent = {
   conversation_id?: number
   delta?: string
+  remembered?: string
   sources?: Source[]
   done?: true
   error?: string
@@ -47,6 +49,10 @@ export const loadMessages = async (id: number): Promise<Message[]> =>
   (await request(`/api/conversations/${id}`)).json()
 
 export const listFiles = async (): Promise<UserFile[]> => (await request('/api/documents')).json()
+
+export const listMemories = async (): Promise<Memory[]> => (await request('/api/memories')).json()
+
+export const removeMemory = (id: number) => request(`/api/memories/${id}`, { method: 'DELETE' })
 
 export const removeFile = (id: number) => request(`/api/documents/${id}`, { method: 'DELETE' })
 

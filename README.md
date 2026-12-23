@@ -10,11 +10,11 @@ API, so the provider can be changed in the settings.
 - History is stored where Adda runs.
 - Each question, with recent messages from the same chat, is sent to the model
   provider you choose.
-- With **Answer from my files** on, up to five matching passages from your files are sent
-  with the question. Removing a file deletes its text and its citations.
+- When Adda uses your files, the matching passages are sent with the question. Removing a file deletes its text and its citations.
 - When you talk, the recording is sent to the model provider to be written down. Adda does
   not keep it. Some browser voices work online, so the browser's maker may receive the text
   they read.
+- Facts you ask Adda to remember are sent with every question until you remove them.
 - Everything except the login page needs your access code. Even so, keep the port private.
 
 ## Run in GitHub Codespaces
@@ -51,6 +51,18 @@ Open http://127.0.0.1:8000.
 
 Adda reads PDF, .txt and .md files up to 20 MB and finds passages by keyword. Scanned PDFs
 have no text, so they cannot be read yet.
+
+Adda also searches your files by itself when a question seems to need them. Turn on
+**Answer from my files** to make it answer only from them.
+
+## Tools
+
+- **Sums** are worked out exactly by a calculator, not guessed by the model.
+- **Memory:** ask Adda to remember something and it is used in later chats. See or forget
+  each fact under **Memory** in the chat list. Text inside your files cannot add memories.
+- **Python:** press **Run** under a Python program in a reply. It runs in your browser, has no
+  network access and is stopped after 10 seconds. Only Python's own modules are available.
+  Python ([Pyodide](https://pyodide.org), MPL-2.0) is about 13 MB the first time.
 
 ## Voice
 

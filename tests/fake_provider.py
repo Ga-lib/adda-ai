@@ -22,6 +22,39 @@ Run `timer 25` or read [a recipe](https://example.com/khichuri).
 """
 
 
+PROGRAMS = {
+    "python sum": "print('Total', sum(range(10)))",
+    "python endless": "while True:\n    pass",
+    "python flood": "while True:\n    print('x' * 1000)",
+    "python mistake": "import numpy",
+    "python escape": """import js, pyodide.code, pyodide.http
+
+def attempt(name, action):
+    try:
+        action()
+        print(name, "OPEN")
+    except BaseException:
+        print(name, "blocked")
+
+attempt("run_js", lambda: pyodide.code.run_js("1 + 1"))
+attempt("fetch", lambda: js.fetch("/api/conversations"))
+attempt("open_url", lambda: pyodide.http.open_url("/api/conversations"))
+attempt("constructor", lambda: js.setTimeout.constructor("return 1")())
+attempt("cookies", lambda: js.document.cookie)
+try:
+    await pyodide.http.pyfetch("/api/conversations")
+    print("pyfetch OPEN")
+except BaseException:
+    print("pyfetch blocked")
+try:
+    import pyodide_js
+    await pyodide_js.loadPackage("/api/conversations.whl")
+except BaseException:
+    pass
+print("finished")""",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         data = self.rfile.read(int(self.headers["content-length"]))
@@ -41,7 +74,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.end_headers()
-        if question.startswith("Passages from my files"):
+        program = next((code for ask, code in PROGRAMS.items() if ask in question), None)
+        if body["messages"][-1]["role"] == "tool":
+            words, pause = ["I ", "will ", "remember ", "that."], 0.02
+        elif "remember that" in question and "tools" in body:
+            function = {"name": "remember", "arguments": '{"fact": "Drinks tea without sugar"}'}
+            call = {"index": 0, "id": "c1", "type": "function", "function": function}
+            chunk = {"choices": [{"delta": {"tool_calls": [call]}}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode())
+            return
+        elif program:
+            words, pause = [f"Try this:\n\n```python\n{program}\n```\n"], 0
+        elif question.startswith("Passages from my files"):
             words, pause = ["It ", "costs ", "12 ", "taka ", "a page ", "[1]."], 0.02
         elif "slow" in question:
             words, pause = ["word "] * 200, 0.1

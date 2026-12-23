@@ -268,6 +268,42 @@ h1 {
   padding: 0.4rem 0.75rem 0;
   font-size: 0.95rem;
 }
+.memory summary {
+  min-height: 44px;
+  padding: 0.4rem 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.memory li span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.remembered {
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.runner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.9rem;
+}
+.runner button {
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 2px solid var(--brick);
+  border-radius: 22px;
+  font-weight: 600;
+  color: var(--brick);
+}
+.runner .output {
+  flex-basis: 100%;
+  max-height: 20rem;
+  margin: 0.6rem 0 0;
+  overflow: auto;
+  color: var(--on-wood);
+  background: var(--wood);
+}
 .sources {
   list-style: none;
   font-size: 0.95rem;
