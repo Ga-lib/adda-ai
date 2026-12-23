@@ -244,10 +244,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
         <Files
           files={files}
           onFail={fail}
-          onChange={(added) => {
-            refreshFiles()
-            if (added) chooseFiles(true)
-          }}
+          onChange={refreshFiles}
         />
         <Memory facts={facts} onChange={refreshFacts} onFail={fail} />
         <button className="leave" onClick={leave}>

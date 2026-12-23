@@ -112,6 +112,15 @@ def test_the_model_can_search_files_and_cite_them(client, provider, replies):
     assert (source["name"], source["page"]) == ("library-handbook.pdf", 8)
 
 
+def test_the_model_knows_which_files_there_are(client, provider, replies):
+    replies += [text("Hi"), text("Hi")]
+    chat(client, "Hello")
+    assert "added these files" not in body(provider)["messages"][0]["content"]
+    upload(client, "housing-rules.pdf")
+    chat(client, "Hello")
+    assert '"housing-rules.pdf"' in body(provider)["messages"][0]["content"]
+
+
 def test_a_search_in_the_wrong_language_still_uses_the_question(client, provider, replies):
     upload(client, "housing-rules.pdf")
     replies += [call("search_files", '{"query": "guest parking"}'), text("তিন ঘণ্টা [1]।")]

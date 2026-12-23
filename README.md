@@ -1,23 +1,39 @@
-# Adda
+# আড্ডা (Adda)
 
-A personal AI assistant for chat in Bangla and English, on your computer and phone.
-It can answer from your own PDF and text files and show the page each answer came from.
-It keeps your chat history and files' text in its own database. The model runs behind an OpenAI-style
-API, so the provider can be changed in the settings.
+[![test](https://github.com/Ga-lib/adda-ai/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Ga-lib/adda-ai/actions/workflows/test.yml)
 
-## Privacy
+A personal AI assistant for Bangla and English, on your computer and phone. It answers from
+your own files and shows the page, and it keeps your history in your own database.
 
-- History is stored where Adda runs.
-- Each question, with recent messages from the same chat, is sent to the model
-  provider you choose.
-- When Adda uses your files, the matching passages are sent with the question. Removing a file deletes its text and its citations.
-- When you talk, the recording is sent to the model provider to be written down. Adda does
-  not keep it. Some browser voices work online, so the browser's maker may receive the text
-  they read.
-- Facts you ask Adda to remember are sent with every question until you remove them.
-- Everything except the login page needs your access code. Even so, keep the port private.
+- **Chat** in Bangla or English, with replies that appear as they are written.
+- **Your files:** answers from your PDF and text files, with the page and the exact passage.
+- **Tools:** exact sums, a memory you can see and clear, and Python that runs in your browser.
+- **Voice:** talk instead of typing, and listen to replies. Bangla speech is experimental.
+- **Your choice of model:** any provider with an OpenAI-style API. The default is Groq's free plan.
 
-## Run in GitHub Codespaces
+In a small test, 20 of 20 answers from files had the right fact and the right page. See the
+[benchmark](docs/benchmark.md), with its limits.
+
+## Run on your own computer
+
+Needs [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) and
+[Node.js](https://nodejs.org) 22 or newer, on Windows, macOS or Linux. You also need a free
+[Groq API key](https://console.groq.com/keys).
+
+```
+git clone https://github.com/Ga-lib/adda-ai
+cd adda-ai
+uv run start.py
+```
+
+The first time, it asks for your key and an access code, builds the web app and opens it in
+your browser. After that, `uv run start.py` just starts it. To update, run `git pull` first.
+
+Your answers are kept in the file `.env`. Change the model, provider or access code there.
+
+This way Adda opens only on the same computer. For your phone, use Codespaces.
+
+## Run in GitHub Codespaces, for computer and phone
 
 1. Add your Groq key as a [Codespaces secret](https://github.com/settings/codespaces)
    named `ADDA_LLM_KEY`, and allow it for this repository. Add `ADDA_ACCESS_CODE`, a code
@@ -32,30 +48,33 @@ visibility on **Private**. To install Adda, use the browser menu and choose
 A codespace stops after some idle time. Open it again to continue; history is kept until
 you delete the codespace.
 
-## Run on your own machine
+## Privacy
 
-Needs [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22 or newer. Copy
-`.env.example` to `.env` and fill it in, then:
+Your history, your files' text and your memories are stored where Adda runs. These go to the
+model provider you choose:
 
-```
-cd web
-npm ci
-npm run build
-cd ..
-uv run --env-file .env uvicorn backend.main:app
-```
+- each question, with recent messages from the same chat
+- the matching passages, when Adda uses your files
+- the facts you asked Adda to remember, with every question until you remove them
+- the recording, when you talk. Adda does not keep it.
 
-Open http://127.0.0.1:8000.
+Removing a file deletes its text and its citations. Some browser voices work online, so the
+browser's maker may receive the text they read.
 
-## Your files
+Everything except the login page needs your access code. Even so, keep the port private.
 
-Adda reads PDF, .txt and .md files up to 20 MB and finds passages by keyword. Scanned PDFs
-have no text, so they cannot be read yet.
+## Using Adda
 
-Adda also searches your files by itself when a question seems to need them. Turn on
-**Answer from my files** to make it answer only from them.
+### Files
 
-## Tools
+Adda reads PDF, .txt and .md files up to 20 MB and finds passages by their words. It searches
+by itself when a question seems to need your files. Turn on **Answer from my files** to make
+it use only them; sums and memory are off while it is on.
+
+Scanned PDFs have no text, so they cannot be read yet. A question in English about a Bangla
+file can miss, so ask in the language of the file.
+
+### Tools
 
 - **Sums** are worked out exactly by a calculator, not guessed by the model.
 - **Memory:** ask Adda to remember something and it is used in later chats. See or forget
@@ -64,27 +83,36 @@ Adda also searches your files by itself when a question seems to need them. Turn
   network access and is stopped after 10 seconds. Only Python's own modules are available.
   Python ([Pyodide](https://pyodide.org), MPL-2.0) is about 13 MB the first time.
 
-## Voice
+### Voice
 
 Press the microphone to talk and press it again to finish. Your words appear in the message
 box, so you can correct them before sending. **Listen** reads a reply, and **Read aloud** reads
 each new one.
 
-**Bangla speech is experimental.** Measured on 22 December 2026 with 20 clips from
-[FLEURS](https://huggingface.co/datasets/google/fleurs) (recorded sentences, 10 per language),
-using `whisper-large-v3` on Groq:
-
-| Language | Words wrong | Letters wrong | Typical time to text |
-|---|---|---|---|
-| English | 5% | 3% | 0.3 s |
-| Bangla | 71% | 33% | 1.0 s |
-
-Bangla is often spelled by sound, and long sentences can be cut off. Keep them short, and check
-the words before you send.
+**Bangla speech is experimental:** in the [benchmark](docs/benchmark.md), 71% of the words were
+wrong, against 5% in English. Keep sentences short, and check the words before you send.
 
 Replies use the voices of your device or browser. If there is no Bangla voice, Adda says so: on
 a phone, add one in the text-to-speech settings. The microphone needs an https address, or
 localhost.
+
+### Free limits
+
+Groq's free plan allows about 100 requests a day for the default model. A reply that uses a
+tool takes two or three. When the limit is reached, Adda says how long to wait.
+
+## How it works
+
+| Part | Made with |
+|---|---|
+| Web app | React and TypeScript, built with Vite |
+| Server | Python and FastAPI, streaming replies as they arrive |
+| Storage | One SQLite file, with its built-in text search for finding passages |
+| Python runner | Pyodide in a separate worker, without network access |
+| Models | Qwen for answers and Whisper for speech, through the provider's API |
+
+Passages from files are marked as information, not instructions. Once a reply has read a file,
+it can no longer save memories, so a file cannot plant one.
 
 ## Test
 
@@ -95,5 +123,8 @@ npx playwright install chromium
 npm test
 ```
 
-The tests use a fake provider. The one live test runs only when `ADDA_LLM_KEY` is set.
-Build the web app before `npm test`.
+The tests use a fake provider, so they need no key. Start Adda once before `npm test`, because
+it uses the built web app. The one live test runs only when `ADDA_LLM_KEY` is set.
+
+On every change, GitHub also follows the commands above on clean Linux and Windows machines
+(`tests/fresh_copy.py`).

@@ -3,7 +3,7 @@ import { addFile, removeFile, type Source, type UserFile } from './api'
 
 type Props = {
   files: UserFile[]
-  onChange: (added: boolean) => void
+  onChange: () => void
   onFail: (error: unknown) => void
 }
 
@@ -21,7 +21,7 @@ export function Files({ files, onChange, onFail }: Props) {
     try {
       const wrong = await addFile(file)
       if (wrong) setProblem(wrong)
-      else onChange(true)
+      else onChange()
     } catch (error) {
       setProblem('The file was not added. Check your connection.')
       onFail(error)
@@ -34,7 +34,7 @@ export function Files({ files, onChange, onFail }: Props) {
     if (!confirm(`Remove ${file.name}? Its citations in old chats go too.`)) return
     try {
       await removeFile(file.id)
-      onChange(false)
+      onChange()
     } catch (error) {
       onFail(error)
     }

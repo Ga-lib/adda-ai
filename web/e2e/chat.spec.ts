@@ -151,7 +151,9 @@ test('answers from a file cite the page, and removing the file removes it', asyn
   await checkPage(page)
   if (isMobile) await page.keyboard.press('Escape')
 
-  await expect(page.getByLabel('Answer from my files')).toBeChecked()
+  // Off at first: it leaves out the other tools.
+  await expect(page.getByLabel('Answer from my files')).not.toBeChecked()
+  await page.getByLabel('Answer from my files').check()
   await send(page, 'How much is a colour print?')
   const source = page.getByText('[1] library-handbook.pdf, page 8')
   await expect(source).toBeVisible()

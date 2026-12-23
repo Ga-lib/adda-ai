@@ -97,6 +97,7 @@ async def reply_events(
                         settings,
                         llm_transport,
                         memories=memories,
+                        file_names=box.file_names if tools_work else [],
                         tools=box.offered() if tools_work else [],
                         steps=steps,
                         last=taken == MAX_STEPS,

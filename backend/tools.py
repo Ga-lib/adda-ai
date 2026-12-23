@@ -45,20 +45,23 @@ REMEMBER = tool(
 )
 
 
+MAX_NAMES = 30  # file names told to the model
+
+
 class Toolbox:
     """The tools for one reply, and what they found."""
 
     def __init__(self, path: Path, messages: list[dict]):
         self.path = path
         self.messages = messages
-        self.has_files = bool(files.list_all(path))
+        self.file_names = [file["name"] for file in files.list_all(path)][:MAX_NAMES]
         self.passages: list[dict] = []
         self.remembered: list[str] = []
         self.allowed: set[str] = set()
 
     def offered(self) -> list[dict]:
         offered = [CALCULATE]
-        if self.has_files:
+        if self.file_names:
             offered.append(SEARCH)
         if not self.passages:  # so text inside a file can never plant a memory
             offered.append(REMEMBER)

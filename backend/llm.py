@@ -24,11 +24,19 @@ class ToolsRefused(ProviderError):
     """The model or server could not handle tools. The same question works without them."""
 
 
-def system_prompt(memories: list[str]) -> str:
-    if not memories:
-        return SYSTEM_PROMPT
-    facts = "\n".join(f"- {fact}" for fact in memories)
-    return f"{SYSTEM_PROMPT}\n\nFacts the user asked you to remember:\n{facts}"
+def system_prompt(memories: list[str], file_names: list[str] = ()) -> str:
+    prompt = SYSTEM_PROMPT
+    if file_names:
+        names = ", ".join(json.dumps(name, ensure_ascii=False) for name in file_names)
+        prompt += (
+            f"\n\nThe user has added these files: {names}. You can read them with"
+            " search_files. For each new question they could cover, search before you answer,"
+            " even if you searched earlier in this chat."
+        )
+    if memories:
+        facts = "\n".join(f"- {fact}" for fact in memories)
+        prompt += f"\n\nFacts the user asked you to remember:\n{facts}"
+    return prompt
 
 
 def recent(messages: list[dict]) -> list[dict]:
@@ -105,6 +113,7 @@ async def stream_reply(
     transport: httpx.AsyncBaseTransport | None = None,
     *,
     memories: list[str] = (),
+    file_names: list[str] = (),
     tools: list[dict] = (),
     steps: list[dict] = (),
     last: bool = False,
@@ -114,7 +123,7 @@ async def stream_reply(
     `steps` holds this reply's earlier tool calls and their results. With `last`, the
     model has to answer now.
     """
-    system = {"role": "system", "content": system_prompt(memories)}
+    system = {"role": "system", "content": system_prompt(memories, file_names)}
     body = {
         "model": settings.model,
         "messages": [system, *recent(messages), *steps],
