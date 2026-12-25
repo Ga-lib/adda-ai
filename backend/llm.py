@@ -15,6 +15,8 @@ SYSTEM_PROMPT = (
 HISTORY_CHARS = 6000
 TIMEOUT = httpx.Timeout(60, connect=10)
 MAX_WAIT = 5  # seconds
+# Groq sometimes refuses with plenty of the limit left, and does not say how long to wait.
+PAUSES = (2, 5, 10)  # seconds
 
 
 class ProviderError(Exception):
@@ -89,17 +91,28 @@ def readable_problems() -> Iterator[None]:
         raise ProviderError("The model provider sent an unreadable reply.") from None
 
 
+def pause(response: httpx.Response, tries: int) -> int | None:
+    """Seconds to wait before asking again, or None to use this response."""
+    if response.status_code != 429:
+        return None
+    wait = response.headers.get("retry-after", "")
+    if wait.isdigit():
+        return int(wait) if tries == 0 and int(wait) <= MAX_WAIT else None
+    return PAUSES[tries] if tries < len(PAUSES) else None
+
+
 @asynccontextmanager
 async def ask(client: httpx.AsyncClient, url: str, **request) -> AsyncIterator[httpx.Response]:
-    """Sends the request. If the provider asks for a short pause, waits and tries once more."""
-    async with client.stream("POST", url, **request) as response:
-        wait = response.headers.get("retry-after", "")
-        if response.status_code != 429 or not wait.isdigit() or int(wait) > MAX_WAIT:
-            yield response
-            return
-    await asyncio.sleep(int(wait))
-    async with client.stream("POST", url, **request) as response:
-        yield response
+    """Sends the request. If the provider is busy for a moment, waits and tries again."""
+    tries = 0
+    while True:
+        async with client.stream("POST", url, **request) as response:
+            wait = pause(response, tries)
+            if wait is None:
+                yield response
+                return
+        await asyncio.sleep(wait)
+        tries += 1
 
 
 async def lines(response: httpx.Response) -> AsyncIterator[str]:

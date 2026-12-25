@@ -124,7 +124,8 @@ def test_optional_settings_can_be_left_out(client, provider, monkeypatch):
         (httpx.Response(200, content=sse()), "empty"),
     ],
 )
-def test_provider_problems_give_a_clear_error(client, provider, reply, expected):
+def test_provider_problems_give_a_clear_error(client, provider, monkeypatch, reply, expected):
+    monkeypatch.setattr("backend.llm.PAUSES", ())
     provider.reply = reply
     events = chat(client)
     assert expected in events[-1]["error"]
@@ -182,3 +183,20 @@ def test_a_short_provider_pause_is_waited_out_once(client, provider, monkeypatch
         assert "".join(e.get("delta", "") for e in events) == "Hello"
     else:
         assert "in 2 seconds" in events[-1]["error"]
+
+
+@pytest.mark.parametrize("busy", [1, 3, 4])
+def test_an_unexplained_refusal_is_tried_again(client, provider, monkeypatch, busy):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == busy:
+            provider.reply = answer
+
+    answer = provider.reply
+    provider.reply = httpx.Response(429)
+    monkeypatch.setattr("backend.llm.asyncio", SimpleNamespace(sleep=sleep))
+    last = chat(client)[-1]
+    assert waits == [2, 5, 10][:busy]
+    assert "later" in last["error"] if busy == 4 else last == {"done": True}
