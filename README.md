@@ -148,3 +148,7 @@ it uses the built web app. The one live test runs only when `ADDA_LLM_KEY` is se
 
 On every change, GitHub also follows the commands above on clean Linux and Windows machines
 (`tests/fresh_copy.py`).
+
+## Licence
+
+[MIT](LICENSE)
