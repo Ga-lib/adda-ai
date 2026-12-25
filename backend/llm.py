@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 
@@ -43,10 +44,15 @@ def recent(messages: list[dict]) -> list[dict]:
     """The newest messages that fit the limit, starting with a user message."""
     kept, total = [], 0
     for message in reversed(messages):
-        total += len(message["content"])
+        content = message["content"]
+        if message.get("sources"):
+            # The passages are not sent again. With the marks left in, the model copies them
+            # and answers the next question without looking in the files.
+            content = re.sub(r"\s*\[[\d\s,]+\]", "", content)
+        total += len(content)
         if kept and total > HISTORY_CHARS:
             break
-        kept.append({"role": message["role"], "content": message["content"]})
+        kept.append({"role": message["role"], "content": content})
     kept.reverse()
     while kept and kept[0]["role"] != "user":
         kept.pop(0)

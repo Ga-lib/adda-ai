@@ -1,6 +1,7 @@
 """What the model may ask Adda to do while it answers."""
 
 import json
+import re
 from itertools import chain, zip_longest
 from pathlib import Path
 
@@ -46,6 +47,7 @@ REMEMBER = tool(
 
 
 MAX_NAMES = 30  # file names told to the model
+TO_REMEMBER = re.compile(r"\bremember\b|মনে রাখ|মনে রেখ", re.IGNORECASE)
 
 
 class Toolbox:
@@ -67,6 +69,31 @@ class Toolbox:
             offered.append(REMEMBER)
         self.allowed = {item["function"]["name"] for item in offered}
         return offered
+
+    def look_first(self) -> list[dict]:
+        """Searches the files before the model starts, when the question clearly fits them.
+
+        The model alone sometimes skips the search and makes up what a file says.
+        """
+        question = self.messages[-1]["content"]
+        if not self.file_names or TO_REMEMBER.search(question):
+            return []
+        if not files.fits(self.path, question):
+            return []
+        found = self.search(question)
+        if not self.passages:
+            return []
+        arguments = json.dumps({"query": question}, ensure_ascii=False)
+        call = {"name": "search_files", "arguments": arguments}
+        note = "\n\nIf the question is not about these files, answer it as usual and cite nothing."
+        return [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"id": "look_first", "type": "function", "function": call}],
+            },
+            {"role": "tool", "tool_call_id": "look_first", "content": found + note},
+        ]
 
     def run(self, name: str, arguments: str) -> str:
         if name not in self.allowed:

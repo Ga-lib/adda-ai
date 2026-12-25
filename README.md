@@ -54,7 +54,7 @@ Your history, your files' text and your memories are stored where Adda runs. The
 model provider you choose:
 
 - each question, with recent messages from the same chat
-- the matching passages, when Adda uses your files
+- the matching passages, when your question seems to be about your files
 - the facts you asked Adda to remember, with every question until you remove them
 - the recording, when you talk. Adda does not keep it.
 

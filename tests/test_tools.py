@@ -105,7 +105,7 @@ def test_the_model_can_search_files_and_cite_them(client, provider, replies):
     assert offered(provider) == ["calculate", "remember"]
     upload(client, "library-handbook.pdf")
     replies += [call("search_files", '{"query": "colour print"}'), text("12 taka [1].")]
-    events = chat(client, "What does the library charge for colour?", chat_id)
+    events = chat(client, "What about colour?", chat_id)
     assert offered(provider, 1) == ["calculate", "search_files", "remember"]
     assert "12 taka in colour" in body(provider)["messages"][-1]["content"]
     [source] = next(e["sources"] for e in events if "sources" in e)
@@ -124,9 +124,22 @@ def test_the_model_knows_which_files_there_are(client, provider, replies):
 def test_a_search_in_the_wrong_language_still_uses_the_question(client, provider, replies):
     upload(client, "housing-rules.pdf")
     replies += [call("search_files", '{"query": "guest parking"}'), text("তিন ঘণ্টা [1]।")]
-    events = chat(client, "বাসার নিয়মে অতিথির গাড়ি কতক্ষণ রাখা যায়?")
+    events = chat(client, "অতিথি কতক্ষণ?")
     assert "তিন ঘণ্টা" in body(provider)["messages"][-1]["content"]
     assert any("sources" in event for event in events)
+
+
+def test_files_are_searched_before_the_model_starts(client, provider, replies):
+    upload(client, "library-handbook.pdf")
+    upload(client, "housing-rules.pdf")
+    replies += [text("150 taka [1]."), text("তিন ঘণ্টা [1]।")]
+    first = chat(client, "What is the highest late charge for library books?")
+    events = chat(client, "বাসার নিয়মে অতিথির গাড়ি কতক্ষণ রাখা যায়?", first[0]["conversation_id"])
+    assert len(provider.requests) == 2
+    sent = body(provider)["messages"]
+    assert sent[2] == {"role": "assistant", "content": "150 taka."}  # no old marks to copy
+    assert "তিন ঘণ্টা" in sent[-1]["content"] and "remember" not in offered(provider)
+    assert next(e["sources"] for e in events if "sources" in e)[0]["name"] == "housing-rules.pdf"
 
 
 def test_the_model_is_told_not_to_guess(client, provider, replies):

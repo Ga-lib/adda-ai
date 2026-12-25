@@ -82,7 +82,7 @@ async def reply_events(
             return
         messages[-1]["content"] = files.prompt(question, passages)
     pieces: list[str] = []
-    steps: list[dict] = []
+    steps: list[dict] = box.look_first() if tools_work else []
     taken = 0
     sources: list[dict] = []
     result: dict = {"done": True}

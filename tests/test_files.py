@@ -68,10 +68,29 @@ def test_an_answer_cites_pages_and_is_saved(client, provider):
     assert "sources" not in saved[0]
 
 
-def test_files_are_not_sent_unless_asked(client, provider):
-    upload(client, "library-handbook.pdf")
-    chat(client, "How much is a colour print?")
-    assert provider.sent()[-1]["content"] == "How much is a colour print?"
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What is the capital of Australia?",
+        "৩৪৫০ টাকার ১৭ শতাংশ কত?",
+        "Write a very short Python program that prints the 7 times table. Only the code.",
+        "Remember that I borrow library books for my sister.",
+    ],
+)
+def test_files_are_not_sent_with_other_questions(client, provider, question):
+    for name in PAGES:
+        upload(client, name)
+    chat(client, question)
+    assert provider.sent()[-1]["content"] == question
+
+
+def test_most_questions_about_the_files_are_noticed(tmp_path):
+    path = tmp_path / "adda.db"
+    for name in PAGES:
+        files.add(path, name, (FILES / name).read_bytes())
+    missed = [question for question, *_ in QUESTIONS if not files.fits(path, question)]
+    print(f"noticed: {len(QUESTIONS) - len(missed)} of {len(QUESTIONS)}", missed)
+    assert len(missed) <= 5, missed
 
 
 @pytest.mark.parametrize(("question", "answer"), [("zebra", "nothing"), ("জিরাফ", "পাইনি")])

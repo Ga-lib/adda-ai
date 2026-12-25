@@ -4,6 +4,7 @@ import ctypes
 import re
 import threading
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 import pypdfium2
@@ -238,6 +239,22 @@ def search(path: Path, messages: list[dict]) -> list[dict]:
             (query, RESULTS),
         )
         return [{"number": n, **dict(row)} for n, row in enumerate(rows, 1)]
+
+
+def fits(path: Path, question: str) -> bool:
+    """Whether several words of the question meet in one passage, or in its file's name."""
+    words = [term for term in terms(question) if not term.isdigit()]
+    met = Counter()
+    with db.connect(path) as connection:
+        for word in words:
+            rows = connection.execute(
+                "SELECT passages.rowid FROM passages WHERE passages MATCH :words"
+                " UNION SELECT passages.rowid FROM passages"
+                " JOIN documents ON documents.id = document_id WHERE instr(lower(name), :word)",
+                {"words": f'"{word}"*', "word": word},
+            )
+            met.update(row[0] for row in rows)
+    return max(met.values(), default=0) >= max(2, len(words) / 3)
 
 
 # Answering
