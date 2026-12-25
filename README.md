@@ -7,6 +7,9 @@ your own files and shows the page, and it keeps your history in your own databas
 
 ![Adda answers in Bangla and English, cites pages from files, does a sum, remembers a fact and runs Python](docs/demo.gif)
 
+**[Try the live demo](https://adda-7tgv.onrender.com)**, no account needed. The first visit can take about a minute, because
+the free server sleeps when nobody uses it.
+
 [Watch it as a video](docs/demo.mp4). The files and rules in it are made-up samples.
 
 - **Chat** in Bangla or English, with replies that appear as they are written.
