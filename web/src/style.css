@@ -152,6 +152,15 @@ h1 {
 .door > .primary {
   margin-top: 1.25rem;
 }
+.door > p + p {
+  margin-top: 0.75rem;
+}
+.door > .primary ~ p {
+  margin-top: 1.25rem;
+}
+.door a {
+  color: var(--brick);
+}
 .door form {
   display: grid;
   margin-top: 1.75rem;

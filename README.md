@@ -5,6 +5,10 @@
 A personal AI assistant for Bangla and English, on your computer and phone. It answers from
 your own files and shows the page, and it keeps your history in your own database.
 
+![Adda answers in Bangla and English, cites pages from files, does a sum, remembers a fact and runs Python](docs/demo.gif)
+
+[Watch it as a video](docs/demo.mp4). The files and rules in it are made-up samples.
+
 - **Chat** in Bangla or English, with replies that appear as they are written.
 - **Your files:** answers from your PDF and text files, with the page and the exact passage.
 - **Tools:** exact sums, a memory you can see and clear, and Python that runs in your browser.
@@ -13,6 +17,10 @@ your own files and shows the page, and it keeps your history in your own databas
 
 In a small test, 20 of 20 answers from files had the right fact and the right page. See the
 [benchmark](docs/benchmark.md), with its limits.
+
+| An answer with its page, on a phone | Python that runs in the browser |
+|---|---|
+| <img src="docs/phone-files.png" width="260" alt="A Bangla answer about guest parking, with the passage from page 2 of the file"> | <img src="docs/phone-python.png" width="260" alt="A short Python program and its output, the 7 times table"> |
 
 ## Run on your own computer
 
