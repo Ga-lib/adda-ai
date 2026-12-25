@@ -3,11 +3,12 @@ import { addFile, removeFile, type Source, type UserFile } from './api'
 
 type Props = {
   files: UserFile[]
+  fixed: boolean
   onChange: () => void
   onFail: (error: unknown) => void
 }
 
-export function Files({ files, onChange, onFail }: Props) {
+export function Files({ files, fixed, onChange, onFail }: Props) {
   const picker = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState(false)
   const [problem, setProblem] = useState('')
@@ -53,17 +54,21 @@ export function Files({ files, onChange, onFail }: Props) {
           </li>
         ))}
       </ul>
-      <input
-        ref={picker}
-        type="file"
-        accept=".pdf,.txt,.md"
-        hidden
-        data-testid="file"
-        onChange={add}
-      />
-      <button className="add" disabled={adding} onClick={() => picker.current?.click()}>
-        {adding ? 'Reading the file' : 'Add a PDF or text file'}
-      </button>
+      {!fixed && (
+        <>
+          <input
+            ref={picker}
+            type="file"
+            accept=".pdf,.txt,.md"
+            hidden
+            data-testid="file"
+            onChange={add}
+          />
+          <button className="add" disabled={adding} onClick={() => picker.current?.click()}>
+            {adding ? 'Reading the file' : 'Add a PDF or text file'}
+          </button>
+        </>
+      )}
       {problem && <p role="alert">{problem}</p>}
     </section>
   )

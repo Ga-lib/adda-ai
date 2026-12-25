@@ -3,6 +3,7 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   type Conversation,
+  type Demo,
   listConversations,
   listFiles,
   listMemories,
@@ -28,9 +29,17 @@ const STARTERS = [
   { text: 'একটা ছোট হাসির গল্প বলো', lang: 'bn' },
 ]
 
+const DEMO_STARTERS = [
+  { text: 'বাসায় অতিথির গাড়ি কতক্ষণ রাখা যায়?', lang: 'bn' },
+  { text: 'What is the highest late charge for library books?', lang: 'en' },
+  { text: 'একটা ছোট হাসির গল্প বলো', lang: 'bn' },
+]
+
 const idFromAddress = () => Number(location.hash.slice(1)) || null
 
-export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
+type Props = { demo: Demo | null; onLoggedOut: () => void }
+
+export function Chat({ demo, onLoggedOut }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [currentId, setCurrentId] = useState<number | null>(idFromAddress)
   const [messages, setMessages] = useState<Message[]>([])
@@ -243,12 +252,13 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
         </ul>
         <Files
           files={files}
+          fixed={demo !== null}
           onFail={fail}
           onChange={refreshFiles}
         />
         <Memory facts={facts} onChange={refreshFacts} onFail={fail} />
         <button className="leave" onClick={leave}>
-          Log out
+          {demo ? 'Leave and delete' : 'Log out'}
         </button>
       </nav>
       {menuOpen && (
@@ -276,7 +286,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
               <h1 lang="bn">কী নিয়ে আড্ডা হবে?</h1>
               <p>Ask anything in Bangla or English.</p>
               <ul>
-                {STARTERS.map(({ text, lang }) => (
+                {(demo ? DEMO_STARTERS : STARTERS).map(({ text, lang }) => (
                   <li key={text}>
                     <button lang={lang} onClick={() => send(text)}>
                       {text}
@@ -404,7 +414,9 @@ export function Chat({ onLoggedOut }: { onLoggedOut: () => void }) {
             </p>
           )}
           <p>
-            {files.length > 0
+            {demo
+              ? 'Public demo: messages and recordings go to Groq. Write nothing private.'
+              : files.length > 0
               ? 'Messages, recordings and matching parts of your files go to your model provider.'
               : 'Messages and recordings go to your model provider. Your history stays on your server.'}
           </p>

@@ -75,7 +75,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
         program = next((code for ask, code in PROGRAMS.items() if ask in question), None)
-        if body["messages"][-1]["role"] == "tool":
+        if question.startswith("Passages from the user's files"):
+            words, pause = ["The answer ", "is on ", "this page ", "[1]."], 0.02
+        elif body["messages"][-1]["role"] == "tool":
             words, pause = ["I ", "will ", "remember ", "that."], 0.02
         elif "remember that" in question and "tools" in body:
             function = {"name": "remember", "arguments": '{"fact": "Drinks tea without sugar"}'}

@@ -66,6 +66,31 @@ jobs:
       - run: git config --global url."file://$(pwd -W 2>/dev/null || pwd)".insteadOf https://github.com/Ga-lib/adda-ai
       - run: uv run --no-project --python 3.12 python tests/fresh_copy.py
 
+  public-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t adda .
+      - name: Visit it as the internet would
+        run: |
+          docker run -d --name adda --memory 512m -e PORT=10000 -p 10000:10000 adda
+          for i in $(seq 30); do curl -sf localhost:10000/health && break; sleep 1; done
+          curl -sf localhost:10000/ | grep -q '<div id="root">'
+          curl -sf localhost:10000/api/demo
+          visit() { curl -s -o /dev/null -w '%{http_code}' -H 'x-forwarded-proto: https' "$@"; }
+          test "$(visit localhost:10000/api/conversations)" = 401
+          curl -sf -D head.txt -H 'x-forwarded-proto: https' --json '{}' localhost:10000/api/login
+          grep -i 'set-cookie' head.txt | grep -i secure | grep -iq httponly
+          cookie=$(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' head.txt)
+          test "$(visit -H "cookie: $cookie" localhost:10000/api/conversations)" = 200
+          curl -sf -H "cookie: $cookie" localhost:10000/api/documents | grep -q housing-rules
+          docker stats --no-stream adda
+      - if: failure()
+        run: docker logs adda
+
   live:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

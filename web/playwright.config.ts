@@ -32,5 +32,11 @@ export default defineConfig({
         ADDA_DB: join(mkdtempSync(join(tmpdir(), 'adda-')), 'adda.db'),
       },
     },
+    {
+      command: 'uv run uvicorn backend.main:app --port 8002',
+      cwd: '..',
+      url: 'http://127.0.0.1:8002/health',
+      env: { ADDA_LLM_URL: 'http://127.0.0.1:8099', ADDA_LLM_KEY: '', ADDA_DEMO: 'yes' },
+    },
   ],
 })

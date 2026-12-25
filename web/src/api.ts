@@ -40,6 +40,19 @@ export async function login(code: string): Promise<string | null> {
   return 'Adda has a problem. Try again in a moment.'
 }
 
+export type Demo = { messages: number; minutes: number }
+
+/** The limits of the public demo, or null when this is someone's own Adda. */
+export const getDemo = async (): Promise<Demo | null> => (await request('/api/demo')).json()
+
+/** Returns an error message, or null when the visit has started. */
+export async function enterDemo(): Promise<string | null> {
+  const response = await fetch('/api/login', post({}))
+  if (response.ok) return null
+  const answer = await response.json().catch(() => ({}))
+  return answer.detail ?? 'Adda has a problem. Try again in a moment.'
+}
+
 export const logout = () => request('/api/logout', { method: 'POST' })
 
 export const listConversations = async (): Promise<Conversation[]> =>

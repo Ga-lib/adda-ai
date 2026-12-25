@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.datastructures import UploadFile
 
-from backend import auth, config, db, files, speech
+from backend import auth, config, db, demo, files, speech
 from backend.llm import ProviderError, ToolsRefused, stream_reply
 from backend.tools import Toolbox
 
@@ -18,11 +19,24 @@ from backend.tools import Toolbox
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     auth.check_setup()
+    if not demo.on():
+        yield
+        return
+    cleaner = asyncio.create_task(keep_clean())
     yield
+    cleaner.cancel()
+    demo.close()
+
+
+async def keep_clean() -> None:
+    while True:
+        await asyncio.sleep(60)
+        await run_in_threadpool(demo.sweep)
 
 
 app = FastAPI(title="Adda", lifespan=lifespan)
 api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_login)])
+Here = Annotated[config.Settings, Depends(auth.require_login)]
 llm_transport = None  # tests put a fake provider here
 
 
@@ -46,14 +60,29 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/demo")
+def about_the_demo() -> dict[str, int] | None:
+    return {"messages": demo.MESSAGES, "minutes": demo.MINUTES} if demo.on() else None
+
+
+def over_limit(request: Request, kind: str) -> str | None:
+    if not demo.on():
+        return None
+    return demo.spend(request, request.cookies.get(auth.COOKIE, ""), kind)
+
+
 @api.post("/chat")
-def chat(request: ChatRequest) -> StreamingResponse:
-    settings = config.load()
+def chat(request: ChatRequest, settings: Here, http: Request) -> StreamingResponse:
     conversation_id = request.conversation_id
     if conversation_id is None:
-        conversation_id = db.create_conversation(settings.db)
+        conversation_id = 0
     elif not db.conversation_exists(settings.db, conversation_id):
         raise HTTPException(404, "Conversation not found")
+    if problem := over_limit(http, "message"):
+        return StreamingResponse(
+            iter([event({"error": problem})]), media_type="text/event-stream"
+        )
+    conversation_id = conversation_id or db.create_conversation(settings.db)
     db.add_message(settings.db, conversation_id, "user", request.message)
     return StreamingResponse(
         reply_events(conversation_id, settings, request.use_files),
@@ -142,26 +171,28 @@ async def reply_events(
 
 
 @api.get("/conversations")
-def conversations() -> list[dict]:
-    return db.list_conversations(config.load().db)
+def conversations(settings: Here) -> list[dict]:
+    return db.list_conversations(settings.db)
 
 
 @api.get("/conversations/{conversation_id}")
-def conversation(conversation_id: int) -> list[dict]:
-    path = config.load().db
+def conversation(conversation_id: int, settings: Here) -> list[dict]:
+    path = settings.db
     if not db.conversation_exists(path, conversation_id):
         raise HTTPException(404, "Conversation not found")
     return db.list_messages(path, conversation_id)
 
 
 @api.get("/documents")
-def documents() -> list[dict]:
-    return files.list_all(config.load().db)
+def documents(settings: Here) -> list[dict]:
+    return files.list_all(settings.db)
 
 
 # The body is read here, not by FastAPI, so nothing is read before the login check.
 @api.post("/documents", status_code=201)
-async def add_document(request: Request) -> dict:
+async def add_document(request: Request, settings: Here) -> dict:
+    if demo.on():
+        raise HTTPException(403, "The demo has sample files only.")
     too_large = HTTPException(413, "This file is larger than 20 MB.")
     length = request.headers.get("content-length", "")
     if not length.isdigit() or int(length) > files.MAX_BYTES + 10_000:
@@ -174,40 +205,41 @@ async def add_document(request: Request) -> dict:
     if len(data) > files.MAX_BYTES:
         raise too_large
     try:
-        return await run_in_threadpool(files.add, config.load().db, name, data)
+        return await run_in_threadpool(files.add, settings.db, name, data)
     except files.FileProblem as problem:
         raise HTTPException(422, str(problem)) from None
 
 
 @api.delete("/documents/{document_id}", status_code=204)
-def remove_document(document_id: int) -> None:
-    if not files.remove(config.load().db, document_id):
+def remove_document(document_id: int, settings: Here) -> None:
+    if not files.remove(settings.db, document_id):
         raise HTTPException(404, "File not found")
 
 
-
 @api.get("/memories")
-def memories() -> list[dict]:
-    return db.list_memories(config.load().db)
+def memories(settings: Here) -> list[dict]:
+    return db.list_memories(settings.db)
 
 
 @api.delete("/memories/{memory_id}", status_code=204)
-def remove_memory(memory_id: int) -> None:
-    if not db.remove_memory(config.load().db, memory_id):
+def remove_memory(memory_id: int, settings: Here) -> None:
+    if not db.remove_memory(settings.db, memory_id):
         raise HTTPException(404, "Memory not found")
 
 
 @api.post("/speech")
-async def write_down(request: Request) -> dict[str, str]:
+async def write_down(request: Request, settings: Here) -> dict[str, str]:
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if kind not in speech.KINDS:
         raise HTTPException(415, "Adda cannot use this kind of recording.")
     length = request.headers.get("content-length", "")
     if not length.isdigit() or int(length) > speech.MAX_BYTES:
         raise HTTPException(413, "This recording is too long.")
+    if problem := over_limit(request, "recording"):
+        raise HTTPException(429, problem)
     try:
         text = await speech.write_down(
-            await request.body(), kind, config.load(), llm_transport
+            await request.body(), kind, settings, llm_transport
         )
     except ProviderError as problem:
         raise HTTPException(502, str(problem)) from None

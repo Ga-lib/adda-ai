@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { login } from './api'
+import { type Demo, enterDemo, login } from './api'
 import { TeaGlass } from './Stall'
 
 export function Login({ onDone }: { onDone: () => void }) {
@@ -48,6 +48,51 @@ export function Login({ onDone }: { onDone: () => void }) {
           Open Adda
         </button>
       </form>
+    </main>
+  )
+}
+
+export function DemoDoor({ demo, onDone }: { demo: Demo; onDone: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function enter() {
+    setBusy(true)
+    setError('')
+    try {
+      const problem = await enterDemo()
+      if (problem) setError(problem)
+      else onDone()
+    } catch {
+      setError('Adda can’t be reached. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="door">
+      <TeaGlass />
+      <h1 lang="bn">আড্ডায় স্বাগতম</h1>
+      <p>
+        Adda is a personal assistant for Bangla and English. In this demo you can send{' '}
+        {demo.messages} messages and ask about two sample files.
+      </p>
+      <p>
+        Please write nothing private: messages and recordings go to the model provider, Groq. This
+        server deletes your chats when you leave, or after about {demo.minutes} minutes.
+      </p>
+      <button className="primary" disabled={busy} onClick={enter}>
+        Try Adda
+      </button>
+      {error && (
+        <p className="problem" role="alert">
+          {error}
+        </p>
+      )}
+      <p>
+        <a href="https://github.com/Ga-lib/adda-ai">Run your own copy</a> to add your own files.
+      </p>
     </main>
   )
 }

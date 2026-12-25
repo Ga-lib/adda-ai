@@ -1,0 +1,9 @@
+.git
+.env
+.venv
+data
+certs
+web/node_modules
+web/dist
+web/shots
+web/test-results

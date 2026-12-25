@@ -101,6 +101,15 @@ localhost.
 Groq's free plan allows about 100 requests a day for the default model. A reply that uses a
 tool takes two or three. When the limit is reached, Adda says how long to wait.
 
+## Host a public demo
+
+The `Dockerfile` runs Adda as a demo that anyone can open, without an access code. Set
+`ADDA_LLM_KEY` where you host it. Each visitor gets a private copy with two sample files and a
+few messages, and cannot add files. Chats are deleted when the visitor leaves, or after about an
+hour. The limits are at the top of `backend/demo.py`.
+
+Use this only for a demo. Your own chats belong in your own copy.
+
 ## How it works
 
 | Part | Made with |
